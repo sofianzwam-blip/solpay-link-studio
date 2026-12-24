@@ -933,6 +933,7 @@
       const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
       const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]+$/;
       const MAX_DECIMALS = { USDC: 6, SOL: 9 };
+      const MAX_AMOUNT_INTEGER_DIGITS = 12;
       const QUICK_AMOUNTS = { USDC: ['25', '50', '100', '500'], SOL: ['0.5', '1', '5', '10'] };
       const DEMO = {
         recipient: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
@@ -1031,44 +1032,50 @@
         return '';
       }
 
-      function sanitizeAmount(raw, token) {
-        let value = String(raw).replace(/[,\s$]/g, '').replace(/[^\d.]/g, '');
-        const firstDot = value.indexOf('.');
-        if (firstDot !== -1) {
-          value = value.slice(0, firstDot + 1) + value.slice(firstDot + 1).replace(/\./g, '');
+      // Strip only harmless formatting so invalid input like "-5" or an
+      // over-precise "0.1234567" stays visible and can be rejected inline
+      // instead of being silently rewritten into a different amount.
+      function cleanAmountInput(raw) {
+        return String(raw)
+          .replace(/[\u2212\u2013]/g, '-')
+          .replace(/[,\s$]/g, '');
+      }
+
+      function parseAmount(raw, token) {
+        const value = cleanAmountInput(raw);
+        if (!value) return { amount: '', error: 'Enter an amount to request.' };
+        if (value.startsWith('-')) return { amount: '', error: 'Amount can’t be negative.' };
+        if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) {
+          return { amount: '', error: 'Enter a valid amount using digits and a decimal point.' };
         }
-        if (value.startsWith('.')) value = '0' + value;
-        let [intPart = '', decPart] = value.split('.');
-        intPart = intPart.replace(/^0+(?=\d)/, '').slice(0, 12);
-        let output = intPart;
-        if (decPart !== undefined) output += '.' + decPart.slice(0, MAX_DECIMALS[token]);
-        return output;
+
+        const dot = value.indexOf('.');
+        let intPart = dot === -1 ? value : value.slice(0, dot);
+        const rawDecPart = dot === -1 ? '' : value.slice(dot + 1);
+        const decPart = rawDecPart.replace(/0+$/, '');
+        intPart = intPart.replace(/^0+(?=\d)/, '') || '0';
+
+        if (intPart === '0' && decPart === '') {
+          return { amount: '', error: 'Amount must be greater than zero.' };
+        }
+        if (rawDecPart.length > MAX_DECIMALS[token]) {
+          return { amount: '', error: token + ' supports up to ' + MAX_DECIMALS[token] + ' decimal places.' };
+        }
+        if (intPart.length > MAX_AMOUNT_INTEGER_DIGITS) {
+          return { amount: '', error: 'Amount is too large. Maximum is 999,999,999,999.' };
+        }
+
+        return { amount: decPart ? intPart + '.' + decPart : intPart, error: '' };
       }
 
-      function normalizeAmount(raw) {
-        if (!raw) return '';
-        const dot = raw.indexOf('.');
-        if (dot === -1) return raw.replace(/^0+(?=\d)/, '');
-        const intPart = raw.slice(0, dot).replace(/^0+(?=\d)/, '') || '0';
-        const decPart = raw.slice(dot + 1).replace(/0+$/, '');
-        return decPart ? intPart + '.' + decPart : intPart;
-      }
-
-      function amountProblem(amount) {
-        if (!amount) return 'Enter an amount to request.';
-        const numeric = Number(amount);
-        if (!Number.isFinite(numeric) || numeric <= 0) return 'Amount must be greater than zero.';
-        if (numeric > 1e12) return 'That amount is too large.';
-        return '';
-      }
-
-      function formatDisplayAmount(amount, token) {
-        const numeric = Number(amount);
-        if (!amount || !Number.isFinite(numeric) || numeric <= 0) return '0.00';
-        return new Intl.NumberFormat('en-US', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: MAX_DECIMALS[token]
-        }).format(numeric);
+      // Format the validated amount as an exact decimal string. Going through
+      // Number/Intl rounding would misrepresent large balances near the cap.
+      function formatDisplayAmount(amount) {
+        if (!amount) return '0.00';
+        const [rawInt = '0', rawDec = ''] = String(amount).split('.');
+        const intPart = rawInt.replace(/^0+(?=\d)/, '') || '0';
+        const decPart = rawDec.replace(/0+$/, '').padEnd(2, '0');
+        return intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + decPart;
       }
 
       function shortAddress(address) {
@@ -1105,13 +1112,13 @@
       function readCurrent() {
         const recipient = els.recipient.value.trim();
         const rawAmount = els.amount.value;
-        const cleanedAmount = sanitizeAmount(rawAmount, state.token);
-        const amount = normalizeAmount(cleanedAmount);
+        const parsedAmount = parseAmount(rawAmount, state.token);
+        const amount = parsedAmount.amount;
         const token = state.token;
         const merchant = els.merchant.value.trim();
         const memo = els.memo.value.trim();
         const rError = recipientProblem(recipient);
-        const aError = amountProblem(amount);
+        const aError = parsedAmount.error;
         const recipientValid = rError === '';
         const amountValid = aError === '';
         const valid = recipientValid && amountValid;
@@ -1216,7 +1223,7 @@
         if (values.recipient && !values.recipientValid) return 'Enter a valid wallet address to generate the QR';
         if (!values.recipient) return 'Add your wallet address to generate the QR';
         if (!values.rawAmount) return 'Add an amount to generate the QR';
-        if (!values.amountValid) return 'Enter an amount greater than zero to generate the QR';
+        if (!values.amountValid) return 'Enter a valid amount to generate the QR';
         return QR_DEFAULT_HINT;
       }
 
@@ -1280,7 +1287,7 @@
           els.qrPlaceholder.classList.add('is-hidden');
           els.qrWrap.setAttribute(
             'aria-label',
-            'Solana Pay QR code for ' + formatDisplayAmount(values.amount, values.token) + ' ' + values.token + ' to ' + shortAddress(values.recipient) + '.'
+            'Solana Pay QR code for ' + formatDisplayAmount(values.amount) + ' ' + values.token + ' to ' + shortAddress(values.recipient) + '.'
           );
         } catch (error) {
           console.error('QR generation failed:', error);
@@ -1373,7 +1380,7 @@
         els.merchantAvatar.classList.toggle('is-placeholder', !values.merchant);
 
         /* Amount + token */
-        const displayAmount = values.amountValid ? formatDisplayAmount(values.amount, values.token) : '0.00';
+        const displayAmount = values.amountValid ? formatDisplayAmount(values.amount) : '0.00';
         els.previewAmount.textContent = displayAmount;
         els.previewAmount.title = values.amountValid ? displayAmount + ' ' + values.token : '';
         els.previewAmount.classList.toggle('is-placeholder', !values.amountValid);
@@ -1450,7 +1457,12 @@
         if (token !== 'USDC' && token !== 'SOL') return;
         if (token === state.token) return;
         state.token = token;
-        if (els.amount.value) els.amount.value = sanitizeAmount(els.amount.value, token);
+        if (els.amount.value !== '') {
+          // Never reinterpret an amount as a different asset: force a fresh,
+          // deliberate entry and surface the existing "amount required" hint.
+          els.amount.value = '';
+          state.amountTouched = true;
+        }
         applyTokenUI();
         updateUI();
       }
@@ -1460,7 +1472,7 @@
         els.merchant.value = DEMO.merchant;
         els.memo.value = DEMO.memo;
         state.token = DEMO.token;
-        els.amount.value = sanitizeAmount(DEMO.amount, DEMO.token);
+        els.amount.value = cleanAmountInput(DEMO.amount);
         state.recipientTouched = true;
         state.amountTouched = true;
         applyTokenUI();
@@ -1480,7 +1492,7 @@
       });
 
       els.amount.addEventListener('input', () => {
-        const clean = sanitizeAmount(els.amount.value, state.token);
+        const clean = cleanAmountInput(els.amount.value);
         if (clean !== els.amount.value) els.amount.value = clean;
         updateUI();
       });
@@ -1730,7 +1742,7 @@
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Canvas 2D is not supported');
 
-        const displayAmount = formatDisplayAmount(values.amount, values.token);
+        const displayAmount = formatDisplayAmount(values.amount);
         const merchant = values.merchant || 'Your Studio';
         const memo = values.memo || 'Payment request via Solana Pay';
         const standard = values.token === 'USDC' ? 'SPL Token' : 'Native SOL';
