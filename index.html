@@ -314,8 +314,12 @@
 
     /* ---------- QR + link readout ---------- */
     #qrCode { position: absolute; inset: 0; z-index: 10; background: #fff; }
-    #qrCode img { display: block !important; width: 100% !important; height: 100% !important; }
-    #qrCode canvas { display: none !important; }
+    /* qrcodejs paints the QR to a canvas synchronously, then swaps to an <img>
+       via an async data-URI check. That swap is skipped on many Android UAs
+       (e.g. "Android 10; K"), leaving the <img> empty. Keep the painted canvas
+       visible on every platform and ignore the optional <img> entirely. */
+    #qrCode canvas { display: block !important; width: 100% !important; height: 100% !important; }
+    #qrCode img { display: none !important; }
     .qr-tile {
       background: #ffffff;
       box-shadow: 0 22px 50px -22px rgba(153, 69, 255, 0.65), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
@@ -1266,6 +1270,12 @@
               qr = new window.QRCode(els.qrCode, Object.assign({ width: exactSize, height: exactSize }, options));
             }
           }
+          // Drop qrcodejs's optional data-URI <img>; the canvas is our preview
+          // source everywhere (and also feeds the PNG export).
+          els.qrCode.querySelectorAll('img').forEach((image) => image.remove());
+          els.qrCode.querySelectorAll('canvas').forEach((canvas) => {
+            canvas.style.display = 'block';
+          });
           els.qrCode.removeAttribute('title');
           els.qrPlaceholder.classList.add('is-hidden');
           els.qrWrap.setAttribute(
