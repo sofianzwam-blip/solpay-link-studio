@@ -1,0 +1,2026 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#05060C">
+  <meta name="description" content="SolPay Link Studio turns any Solana wallet into a checkout. Build a scannable Solana Pay invoice in seconds, copy the payment link, or download a QR invoice PNG.">
+  <title>SolPay Link Studio — Instant Solana Pay Invoices</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%239945FF'/%3E%3Cstop offset='1' stop-color='%2314F195'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='17' fill='url(%23g)'/%3E%3Cpath d='M23 19h28l-5.5 6H17.5l5.5-6Zm-5.5 10h28l5.5 6h-28l-5.5-6Zm5.5 10h28l-5.5 6h-28l5.5-6Z' fill='%23090C17'/%3E%3C/svg%3E">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            display: ['"Space Grotesk"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          keyframes: {
+            drift: {
+              '0%, 100%': { transform: 'translate3d(0, 0, 0) scale(1)' },
+              '50%': { transform: 'translate3d(28px, -22px, 0) scale(1.07)' },
+            },
+            'fade-up': {
+              '0%': { opacity: '0', transform: 'translateY(14px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+          },
+          animation: {
+            drift: 'drift 18s ease-in-out infinite alternate',
+            'drift-slow': 'drift 24s ease-in-out infinite alternate-reverse',
+            'fade-up': 'fade-up .7s cubic-bezier(.16,1,.3,1) both',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #05060c;
+      --panel: #0a0d1a;
+      --line: rgba(255, 255, 255, 0.08);
+      --purple: #9945ff;
+      --violet: #b794ff;
+      --green: #14f195;
+    }
+
+    * { -webkit-tap-highlight-color: transparent; }
+    html {
+      background-color: var(--ink);
+      overflow-x: hidden;
+      overflow-x: clip;
+    }
+    body {
+      min-height: 100vh;
+      background-color: var(--ink);
+      color: #f8fafc;
+      font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
+      overflow-x: clip;
+    }
+    ::selection { background: rgba(153, 69, 255, 0.45); color: #fff; }
+    :focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; border-radius: 6px; }
+    .is-hidden { display: none !important; }
+
+    /* ---------- Ambient background ---------- */
+    .bg-grid {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+      background-size: 68px 68px;
+      -webkit-mask-image: radial-gradient(ellipse 80% 58% at 50% 0%, #000 20%, transparent 78%);
+      mask-image: radial-gradient(ellipse 80% 58% at 50% 0%, #000 20%, transparent 78%);
+    }
+    .orb { position: absolute; border-radius: 9999px; filter: blur(110px); pointer-events: none; will-change: transform; }
+    .text-gradient {
+      background: linear-gradient(104deg, #ffffff 0%, #e2d6ff 28%, #ad8cff 58%, #5cf2c4 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-glow {
+      background: radial-gradient(ellipse at center, rgba(153, 69, 255, 0.24) 0%, rgba(20, 241, 149, 0.06) 42%, transparent 72%);
+      filter: blur(24px);
+    }
+
+    /* ---------- Invoice preview card ---------- */
+    .invoice-card {
+      position: relative;
+      isolation: isolate;
+      box-shadow:
+        0 40px 90px -38px rgba(0, 0, 0, 0.95),
+        0 0 0 1px rgba(255, 255, 255, 0.02) inset,
+        0 1px 0 0 rgba(255, 255, 255, 0.06) inset;
+      transition: box-shadow 0.35s ease;
+    }
+    .invoice-card:hover {
+      box-shadow:
+        0 46px 100px -36px rgba(0, 0, 0, 1),
+        0 0 80px -38px rgba(153, 69, 255, 0.55),
+        0 1px 0 0 rgba(255, 255, 255, 0.08) inset;
+    }
+    .invoice-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 0%), rgba(200, 174, 255, 0.7), rgba(20, 241, 149, 0.2) 36%, transparent 68%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      pointer-events: none;
+      z-index: 30;
+    }
+    .invoice-card:hover::before { opacity: 1; }
+    .card-spotlight {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(480px circle at var(--mx, 50%) var(--my, 0%), rgba(153, 69, 255, 0.12), transparent 66%);
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .invoice-card:hover .card-spotlight { opacity: 1; }
+
+    #merchantAvatar {
+      background: linear-gradient(135deg, #9945ff 0%, #7b61ff 46%, #14f195 125%);
+      box-shadow: 0 12px 28px -12px rgba(153, 69, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+      transition: filter 0.25s ease, opacity 0.25s ease;
+    }
+    #merchantAvatar.is-placeholder {
+      background: linear-gradient(135deg, rgba(153, 69, 255, 0.34), rgba(123, 97, 255, 0.24) 48%, rgba(20, 241, 149, 0.24));
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+      color: #d9ccff;
+    }
+
+    .preview-merchant { color: #ffffff; transition: color 0.2s ease; }
+    .preview-merchant.is-placeholder { color: #74809a; }
+    .preview-amount { color: #ffffff; transition: color 0.2s ease; }
+    .preview-amount.is-placeholder { color: #6f7b95; }
+    .preview-memo { color: #cbd5e1; }
+    .preview-memo.is-placeholder { color: #6f7b95; }
+    .preview-address { transition: color 0.2s ease; }
+    .preview-address.is-valid { color: #e2e8f0; }
+    .preview-address.is-invalid { color: #fda4af; }
+
+    .token-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 9999px;
+      border: 1px solid rgba(92, 162, 255, 0.3);
+      background: rgba(39, 117, 202, 0.16);
+      padding: 5px 11px 5px 6px;
+      font-family: 'Space Grotesk', 'Inter', sans-serif;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #a9ceff;
+      white-space: nowrap;
+      transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+    }
+    .token-badge.is-sol {
+      border-color: rgba(183, 148, 255, 0.34);
+      background: rgba(153, 69, 255, 0.15);
+      color: #e2d6ff;
+    }
+    .token-badge svg { width: 19px; height: 19px; flex: none; }
+
+    /* ---------- Form fields ---------- */
+    .field-input {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.085);
+      background: rgba(255, 255, 255, 0.035);
+      color: #f1f5f9;
+      transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .field-input::placeholder { color: #5d6981; opacity: 1; }
+    .field-input:hover { border-color: rgba(255, 255, 255, 0.15); }
+    .field-input:focus {
+      outline: none;
+      border-color: rgba(153, 69, 255, 0.72);
+      background: rgba(255, 255, 255, 0.052);
+      box-shadow: 0 0 0 4px rgba(153, 69, 255, 0.14);
+    }
+    .field-input.is-valid { border-color: rgba(20, 241, 149, 0.3); }
+    .field-input.is-valid:focus { border-color: rgba(153, 69, 255, 0.72); }
+    .field-input.is-invalid { border-color: rgba(251, 113, 133, 0.62); }
+    .field-input.is-invalid:focus {
+      border-color: rgba(251, 113, 133, 0.86);
+      box-shadow: 0 0 0 4px rgba(251, 113, 133, 0.13);
+    }
+    .field-input:-webkit-autofill {
+      -webkit-box-shadow: 0 0 0 1000px #0d1120 inset;
+      -webkit-text-fill-color: #f1f5f9;
+      transition: background-color 9999s ease-in-out 0s;
+    }
+
+    .token-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 100%;
+      min-width: 58px;
+      padding: 0 8px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: #93a0b8;
+      white-space: nowrap;
+      transition: color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    }
+    .token-btn svg { width: 16px; height: 16px; flex: none; }
+    .token-btn:hover { color: #e2e8f0; background: rgba(255, 255, 255, 0.055); }
+    .token-btn[aria-pressed="true"] {
+      color: #080b14;
+      background: #f8fafc;
+      box-shadow: 0 5px 16px -5px rgba(255, 255, 255, 0.32);
+    }
+    .token-btn[aria-pressed="true"]:hover { color: #080b14; background: #ffffff; }
+    .token-btn:active { transform: scale(0.96); }
+    .token-btn:focus-visible { outline-offset: 1px; }
+
+    .chip-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      background: rgba(255, 255, 255, 0.028);
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1.3;
+      color: #9aa6bd;
+      transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+    }
+    .chip-btn:hover {
+      border-color: rgba(183, 148, 255, 0.42);
+      background: rgba(153, 69, 255, 0.12);
+      color: #ffffff;
+    }
+    .chip-btn.is-active {
+      border-color: rgba(183, 148, 255, 0.55);
+      background: rgba(153, 69, 255, 0.2);
+      color: #e4d8ff;
+    }
+    .chip-btn:focus-visible { outline-offset: 2px; }
+
+    @media (max-width: 379px) {
+      .amount-token-grid { grid-template-columns: minmax(0, 1fr); }
+      .token-group { width: 100%; }
+      .token-btn { flex: 1; }
+    }
+
+    .demo-filled .field-input { animation: field-glow 1.1s ease-out; }
+    @keyframes field-glow {
+      0% { border-color: rgba(20, 241, 149, 0.65); box-shadow: 0 0 0 4px rgba(20, 241, 149, 0.12); }
+      100% { }
+    }
+
+    /* ---------- Action buttons ---------- */
+    .btn-primary {
+      background: linear-gradient(135deg, #9945ff 0%, #7b5cff 52%, #5b7cff 100%);
+      box-shadow: 0 16px 36px -14px rgba(132, 94, 255, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: transform 0.2s ease, box-shadow 0.25s ease, filter 0.2s ease, opacity 0.2s ease;
+    }
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 20px 42px -14px rgba(132, 94, 255, 1), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+    }
+    .btn-primary:active:not(:disabled) { transform: translateY(0) scale(0.985); filter: brightness(1.02); }
+    .btn-primary:disabled { opacity: 0.38; cursor: not-allowed; box-shadow: none; }
+
+    .btn-secondary {
+      border: 1px solid rgba(20, 241, 149, 0.24);
+      background: rgba(20, 241, 149, 0.065);
+      color: #9bf5d1;
+      transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+    }
+    .btn-secondary:hover:not(:disabled) {
+      border-color: rgba(20, 241, 149, 0.5);
+      background: rgba(20, 241, 149, 0.125);
+      color: #dcffef;
+      transform: translateY(-1px);
+    }
+    .btn-secondary:active:not(:disabled) { transform: translateY(0) scale(0.985); }
+    .btn-secondary:disabled { opacity: 0.38; cursor: not-allowed; }
+
+    /* ---------- QR + link readout ---------- */
+    #qrCode { position: absolute; inset: 0; z-index: 10; background: #fff; }
+    #qrCode img { display: block !important; width: 100% !important; height: 100% !important; }
+    #qrCode canvas { display: none !important; }
+    .qr-tile {
+      background: #ffffff;
+      box-shadow: 0 22px 50px -22px rgba(153, 69, 255, 0.65), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+    }
+
+    .url-code {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+      color: #6c7891;
+      transition: color 0.2s ease;
+    }
+    .url-code.is-live { color: #cbd5e1; word-break: break-all; }
+    #payUrl:not(.is-live) { word-break: normal; overflow-wrap: break-word; }
+    .url-code::-webkit-scrollbar { width: 5px; }
+    .url-code::-webkit-scrollbar-track { background: transparent; }
+    .url-code::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 999px; }
+    .url-prefix { color: #c4a7ff; }
+
+    .status-dot {
+      width: 6px; height: 6px; flex: none; border-radius: 9999px;
+      background: #4b5870;
+      transition: background-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .status-dot.is-live { background: #34d399; box-shadow: 0 0 10px rgba(52, 211, 153, 0.9); }
+    .url-status { color: #7d89a2; transition: color 0.25s ease; }
+    .url-status.is-live { color: #6ee7b7; }
+
+    /* ---------- Toast ---------- */
+    .toast {
+      transform: translate(-50%, 14px);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.25s ease, transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s;
+    }
+    .toast.is-visible { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
+
+    /* ---------- Misc ---------- */
+    .step-card { transition: border-color 0.25s ease, background-color 0.25s ease, transform 0.25s ease; }
+    .step-card:hover { transform: translateY(-2px); }
+
+    @media (max-width: 389px) {
+      .preview-badge .badge-label { display: none; }
+      .preview-badge { padding-right: 4px !important; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="relative min-h-screen antialiased">
+  <!-- Ambient background -->
+  <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+    <div class="absolute inset-0 bg-grid"></div>
+    <div class="orb -right-32 -top-40 h-[560px] w-[560px] bg-[#7C3AED]/25 animate-drift"></div>
+    <div class="orb -left-40 top-[32%] h-[440px] w-[440px] bg-[#14F195]/[0.09] animate-drift-slow"></div>
+    <div class="orb bottom-[-18%] right-[18%] h-[500px] w-[500px] bg-[#2563EB]/[0.12] animate-drift"></div>
+    <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent"></div>
+  </div>
+
+  <!-- SVG icon sprite -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="pointer-events-none absolute h-0 w-0 overflow-hidden" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="solTokenGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#9945FF"></stop>
+        <stop offset="0.55" stop-color="#7C6BFF"></stop>
+        <stop offset="1" stop-color="#14F195"></stop>
+      </linearGradient>
+
+      <symbol id="i-sol" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="11" fill="url(#solTokenGrad)"></circle>
+        <path d="M8 7.3h10.4l-2 2.1H6l2-2.1Z" fill="#090C17"></path>
+        <path d="M6 10.95h10.4l2 2.1H8l-2-2.1Z" fill="#090C17"></path>
+        <path d="M8 14.6h10.4l-2 2.1H6l2-2.1Z" fill="#090C17"></path>
+      </symbol>
+
+      <symbol id="i-usdc" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="11" fill="#2775CA"></circle>
+        <path d="M12 5.6v12.8M15 8.9c-.6-.8-1.7-1.3-3-1.3-1.8 0-3 .9-3 2.2 0 1.2.9 1.8 2.9 2.2 2 .4 3.2 1 3.2 2.4 0 1.5-1.4 2.5-3.3 2.5-1.6 0-2.9-.6-3.4-1.7" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"></path>
+      </symbol>
+
+      <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path>
+        <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path>
+      </symbol>
+
+      <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
+      </symbol>
+
+      <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+      </symbol>
+
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 6 9 17l-5-5"></path>
+      </symbol>
+
+      <symbol id="i-check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="m8.4 12.3 2.5 2.5 4.8-5"></path>
+      </symbol>
+
+      <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M12 8v4"></path>
+        <path d="M12 16h.01"></path>
+      </symbol>
+
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <path d="m7 10 5 5 5-5"></path>
+        <path d="M12 15V3"></path>
+      </symbol>
+
+      <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 3.5 12.8 8.7 18 10.5l-5.2 1.8L11 17.5l-1.8-5.2L4 10.5l5.2-1.8L11 3.5Z"></path>
+        <path d="m19 14 .8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14Z"></path>
+      </symbol>
+
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
+        <path d="m9 12 2 2 4-4"></path>
+      </symbol>
+
+      <symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 17 17 7"></path>
+        <path d="M7 7h10v10"></path>
+      </symbol>
+
+      <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+        <path d="M14 14h3v3h-3zM20 14h1v3M14 20h3M20 20h1v1"></path>
+      </symbol>
+
+      <symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+        <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+        <path d="M7 12h10"></path>
+      </symbol>
+
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+      </symbol>
+
+      <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 2h12a1 1 0 0 1 1 1v18l-3-2-3 2-3-2-3 2V3a1 1 0 0 1 1-1Z"></path>
+        <path d="M9 7h6M9 11h6M9 15h3"></path>
+      </symbol>
+
+      <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m22 2-7 20-4-9-9-4Z"></path>
+        <path d="M22 2 11 13"></path>
+      </symbol>
+    </defs>
+  </svg>
+  <!-- Header -->
+  <header class="relative z-20 mx-auto flex w-full max-w-[1320px] items-center justify-between gap-3 px-5 pb-2 pt-5 sm:gap-4 sm:px-8 sm:pt-6">
+    <a href="#" class="group inline-flex items-center gap-3" aria-label="SolPay Link Studio — back to top">
+      <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#9945FF] via-[#7C5CFF] to-[#14F195] p-[1.5px] shadow-[0_12px_30px_-10px_rgba(153,69,255,0.9)] transition-transform duration-300 group-hover:scale-[1.04]">
+        <span class="flex h-full w-full items-center justify-center rounded-[14.5px] bg-[#090B16]">
+          <svg viewBox="0 0 24 24" class="h-5 w-5" aria-hidden="true">
+            <path d="M8 7.3h10.4l-2 2.1H6l2-2.1Z" fill="#ffffff"></path>
+            <path d="M6 10.95h10.4l2 2.1H8l-2-2.1Z" fill="#ffffff" fill-opacity="0.78"></path>
+            <path d="M8 14.6h10.4l-2 2.1H6l2-2.1Z" fill="#ffffff" fill-opacity="0.56"></path>
+          </svg>
+        </span>
+      </span>
+      <span class="flex flex-col">
+        <span class="font-display text-[17px] font-bold leading-none tracking-[-0.025em] text-white">SolPay <span class="font-medium text-slate-300">Link Studio</span></span>
+        <span class="mt-1.5 text-[9px] font-semibold uppercase leading-none tracking-[0.23em] text-slate-500">Solana Pay invoices</span>
+      </span>
+    </a>
+
+    <nav class="flex items-center gap-1 sm:gap-2" aria-label="Primary">
+      <a href="#how-it-works" class="hidden rounded-full px-3.5 py-2 text-xs font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-white md:inline-flex">How it works</a>
+      <a href="https://docs.solanapay.com/spec" target="_blank" rel="noopener noreferrer" class="hidden items-center gap-1 rounded-full px-3.5 py-2 text-xs font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-white sm:inline-flex">
+        Solana Pay spec
+        <svg class="h-3 w-3" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+      </a>
+      <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14F195]/20 bg-[#14F195]/[0.06] px-2.5 py-1.5 text-[10px] font-semibold text-[#8EF0C9] sm:px-3 sm:text-[10.5px]">
+        <span class="relative flex h-1.5 w-1.5">
+          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#14F195] opacity-60"></span>
+          <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#14F195]"></span>
+        </span>
+        Solana Mainnet
+      </span>
+    </nav>
+  </header>
+
+  <main class="relative z-10">
+    <section class="relative mx-auto w-full max-w-[1320px] px-5 pb-12 pt-8 sm:px-8 sm:pt-10 lg:pb-16 lg:pt-7" aria-label="Invoice studio">
+      <div class="hero-glow pointer-events-none absolute left-1/2 top-20 -z-10 h-[440px] w-[min(760px,100%)] -translate-x-1/2" aria-hidden="true"></div>
+
+      <div class="grid grid-cols-1 gap-9 lg:grid-cols-12 lg:gap-8 xl:gap-10">
+        <!-- Left: hero + form -->
+        <div class="mx-auto w-full max-w-[600px] lg:col-span-5 lg:mx-0 lg:max-w-none">
+          <div class="animate-fade-up">
+            <div class="inline-flex items-center gap-2.5 rounded-full border border-white/[0.08] bg-white/[0.035] py-1 pl-1 pr-3.5 text-[10.5px] font-medium tracking-[0.02em] text-slate-300 backdrop-blur">
+              <span class="rounded-full bg-gradient-to-r from-[#9945FF] to-[#7B61FF] px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.16em] text-white shadow-[0_0_18px_-4px_rgba(153,69,255,0.9)]">Solana Pay</span>
+              Invoice studio
+            </div>
+
+            <h1 class="mt-4 font-display text-[2.45rem] font-bold leading-[1.04] tracking-[-0.04em] text-white sm:text-[3.2rem] lg:text-[2.8rem] xl:text-[3.35rem]">
+              Get paid at the <span class="text-gradient">speed of Solana.</span>
+            </h1>
+
+            <p class="mt-3.5 max-w-[30rem] text-[14.5px] leading-[1.7] text-slate-400 sm:text-[15px]">
+              Turn your wallet into a checkout. Build a Solana Pay invoice, share the link or QR, and settle in seconds — no custody, no middlemen, no code.
+            </p>
+
+            <ul class="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] font-medium text-slate-400">
+              <li class="inline-flex items-center gap-1.5">
+                <svg class="h-3.5 w-3.5 text-[#14F195]" aria-hidden="true"><use href="#i-check"></use></svg>
+                Non-custodial
+              </li>
+              <li class="inline-flex items-center gap-1.5">
+                <svg class="h-3.5 w-3.5 text-[#14F195]" aria-hidden="true"><use href="#i-check"></use></svg>
+                0% platform fees
+              </li>
+              <li class="inline-flex items-center gap-1.5">
+                <svg class="h-3.5 w-3.5 text-[#14F195]" aria-hidden="true"><use href="#i-check"></use></svg>
+                Instant settlement
+              </li>
+            </ul>
+          </div>
+
+          <!-- Form card -->
+          <form id="invoiceForm" class="relative mt-5 overflow-hidden rounded-[28px] border border-white/[0.085] bg-[#0A0D1A]/80 p-5 shadow-[0_26px_70px_-32px_rgba(0,0,0,0.95)] backdrop-blur-xl" novalidate autocomplete="off">
+            <div class="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" aria-hidden="true"></div>
+
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <h2 class="font-display text-[16.5px] font-semibold tracking-[-0.015em] text-white">Invoice details</h2>
+                <p class="mt-0.5 text-[11.5px] leading-snug text-slate-500">Fill it in — watch it build live.</p>
+              </div>
+              <button id="demoBtn" type="button" class="group inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#14F195]/30 bg-[#14F195]/[0.075] px-3 py-2.5 text-[11.5px] font-semibold text-[#9AF7CF] shadow-[0_0_28px_-12px_rgba(20,241,149,0.75)] transition hover:border-[#14F195]/50 hover:bg-[#14F195]/[0.13] hover:text-white active:scale-[0.98]">
+                <svg class="h-3.5 w-3.5 text-[#14F195] transition-transform duration-300 group-hover:rotate-12" aria-hidden="true"><use href="#i-sparkles"></use></svg>
+                <span>Try Demo Wallet</span>
+              </button>
+            </div>
+
+            <div class="mt-4 space-y-3">
+              <!-- Recipient -->
+              <div>
+                <div class="flex items-center justify-between gap-3">
+                  <label for="recipient" class="text-xs font-medium text-slate-300">Recipient wallet address <span class="ml-0.5 text-[#B794FF]">*</span></label>
+                  <span class="text-[10.5px] text-slate-500">Solana · Base58</span>
+                </div>
+                <div class="relative mt-2">
+                  <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-500" aria-hidden="true">
+                    <svg class="h-4 w-4"><use href="#i-wallet"></use></svg>
+                  </span>
+                  <input id="recipient" name="recipient" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="44" placeholder="e.g. 7xKXtg2C…RuJosgAsU" class="field-input h-12 pl-10 pr-10 font-mono text-[13px] tracking-[-0.01em]" aria-describedby="recipientError">
+                  <span id="recipientValidIcon" class="is-hidden pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-[#14F195]" aria-hidden="true">
+                    <svg class="h-4 w-4"><use href="#i-check-circle"></use></svg>
+                  </span>
+                  <span id="recipientInvalidIcon" class="is-hidden pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-rose-300" aria-hidden="true">
+                    <svg class="h-4 w-4"><use href="#i-alert"></use></svg>
+                  </span>
+                </div>
+                <p id="recipientError" class="is-hidden mt-1.5 text-[11px] leading-snug text-rose-300" role="alert">
+                  <span class="inline-flex items-start gap-1.5">
+                    <svg class="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true"><use href="#i-alert"></use></svg>
+                    <span id="recipientErrorText">Enter a valid Solana wallet address.</span>
+                  </span>
+                </p>
+              </div>
+
+              <!-- Amount + token -->
+              <div>
+                <div class="amount-token-grid grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2.5">
+                  <div class="min-w-0">
+                    <label for="amount" class="flex items-center gap-1 text-xs font-medium text-slate-300">Amount <span class="text-[#B794FF]">*</span></label>
+                    <div class="relative mt-2">
+                      <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center font-display text-[15px] font-semibold text-slate-500" aria-hidden="true">
+                        <span id="amountPrefixUsdc">$</span>
+                        <span id="amountPrefixSol" class="is-hidden">
+                          <svg class="h-[17px] w-[17px]"><use href="#i-sol"></use></svg>
+                        </span>
+                      </span>
+                      <input id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" class="field-input h-[52px] pl-9 pr-3 font-display text-[19px] font-semibold tabular-nums tracking-[-0.02em]" aria-describedby="amountError">
+                    </div>
+                  </div>
+                  <div class="shrink-0">
+                    <span id="tokenLabel" class="flex items-center text-xs font-medium text-slate-300">Token</span>
+                    <div class="token-group mt-2 flex h-[52px] items-center gap-1 rounded-[14px] border border-white/[0.085] bg-white/[0.035] p-1" role="group" aria-labelledby="tokenLabel">
+                      <button type="button" class="token-btn" data-token="USDC" aria-pressed="true">
+                        <svg aria-hidden="true"><use href="#i-usdc"></use></svg>
+                        <span>USDC</span>
+                      </button>
+                      <button type="button" class="token-btn" data-token="SOL" aria-pressed="false">
+                        <svg aria-hidden="true"><use href="#i-sol"></use></svg>
+                        <span>SOL</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p id="amountError" class="is-hidden mt-1.5 text-[11px] leading-snug text-rose-300" role="alert">
+                  <span class="inline-flex items-start gap-1.5">
+                    <svg class="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true"><use href="#i-alert"></use></svg>
+                    <span id="amountErrorText">Enter an amount greater than zero.</span>
+                  </span>
+                </p>
+                <div class="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <span class="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">Quick set</span>
+                  <div id="quickAmounts" class="flex flex-wrap items-center gap-1.5"></div>
+                </div>
+              </div>
+
+              <!-- Merchant -->
+              <div>
+                <div class="flex items-center justify-between gap-3">
+                  <label for="merchant" class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-300">
+                    <span class="truncate">Merchant / freelancer name</span>
+                    <span class="shrink-0 rounded-full border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.1em] text-slate-500">Optional</span>
+                  </label>
+                  <span id="merchantCount" class="shrink-0 text-[10.5px] tabular-nums text-slate-500">0/40</span>
+                </div>
+                <div class="relative mt-2">
+                  <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-slate-500" aria-hidden="true">
+                    <svg class="h-4 w-4"><use href="#i-user"></use></svg>
+                  </span>
+                  <input id="merchant" name="merchant" type="text" autocomplete="off" maxlength="40" placeholder="e.g. Amani Okafor Studio" class="field-input h-12 pl-10 pr-3.5 text-[13.5px]" aria-describedby="merchantCount">
+                </div>
+              </div>
+
+              <!-- Memo -->
+              <div>
+                <div class="flex items-center justify-between gap-3">
+                  <label for="memo" class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-300">
+                    <span class="truncate">Invoice memo / note</span>
+                    <span class="shrink-0 rounded-full border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.1em] text-slate-500">Optional</span>
+                  </label>
+                  <span id="memoCount" class="shrink-0 text-[10.5px] tabular-nums text-slate-500">0/120</span>
+                </div>
+                <textarea id="memo" name="memo" rows="3" maxlength="120" placeholder="e.g. Brand identity &amp; landing page — 50% deposit" class="field-input mt-2 min-h-[80px] resize-none px-3.5 py-3 text-[13px] leading-relaxed" aria-describedby="memoCount"></textarea>
+              </div>
+            </div>
+
+            <div class="mt-4 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-2.5">
+              <svg class="mt-0.5 h-4 w-4 shrink-0 text-[#14F195]" aria-hidden="true"><use href="#i-shield"></use></svg>
+              <p class="text-[11px] leading-relaxed text-slate-400">
+                <span class="font-medium text-slate-300">Non-custodial by design.</span> Your invoice is only a payment request — funds move directly from the payer's wallet to yours.
+              </p>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right: live invoice preview -->
+        <div class="mx-auto w-full max-w-[600px] lg:col-span-7 lg:mx-0 lg:max-w-none">
+          <div class="w-full lg:sticky lg:top-6">
+            <div class="mb-3.5 flex items-center justify-between gap-3 px-1">
+              <div class="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.2em] text-slate-300">
+                <span class="relative flex h-2 w-2">
+                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#14F195] opacity-55"></span>
+                  <span class="relative inline-flex h-2 w-2 rounded-full bg-[#14F195]"></span>
+                </span>
+                Live preview
+              </div>
+              <span class="inline-flex items-center gap-1.5 text-[10.5px] text-slate-500">
+                <svg class="h-3 w-3" aria-hidden="true"><use href="#i-sparkles"></use></svg>
+                Updates as you type
+              </span>
+            </div>
+
+            <div class="relative">
+              <div class="pointer-events-none absolute -inset-x-5 -top-6 bottom-2 -z-10 rounded-[40px] bg-gradient-to-br from-[#9945FF]/20 via-transparent to-[#14F195]/10 blur-2xl" aria-hidden="true"></div>
+
+              <article id="invoiceCard" class="invoice-card overflow-hidden rounded-[28px] border border-white/[0.09] bg-[#0A0D1A]/85 backdrop-blur-2xl">
+                <div class="card-spotlight" aria-hidden="true"></div>
+                <div class="pointer-events-none absolute inset-x-0 top-0 z-10 h-px bg-gradient-to-r from-transparent via-[#C4A7FF]/80 to-transparent" aria-hidden="true"></div>
+
+                <div class="relative z-10 p-5 sm:p-6 xl:p-7">
+                  <!-- Preview header -->
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex min-w-0 items-center gap-3">
+                      <div id="merchantAvatar" class="is-placeholder flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl font-display text-lg font-bold" aria-hidden="true">S</div>
+                      <div class="min-w-0">
+                        <p class="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-[0.13em] text-slate-400 sm:text-[10px] sm:tracking-[0.2em]">Payment request</p>
+                        <h2 id="previewMerchant" class="preview-merchant is-placeholder mt-1 line-clamp-2 font-display text-[18px] font-semibold leading-[1.2] tracking-[-0.02em] sm:text-[20px]">Your Studio</h2>
+                      </div>
+                    </div>
+                    <span class="preview-badge inline-flex shrink-0 items-center gap-1 rounded-full border border-[#9945FF]/25 bg-[#9945FF]/10 py-1 pl-1 pr-2.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#D2C0FF] sm:gap-1.5 sm:pl-1.5 sm:text-[10px]" aria-label="Solana Pay">
+                      <svg class="h-5 w-5" aria-hidden="true"><use href="#i-sol"></use></svg>
+                      <span class="badge-label">Solana Pay</span>
+                    </span>
+                  </div>
+
+                  <!-- Amount -->
+                  <div class="relative mt-5 overflow-hidden rounded-2xl border border-white/[0.07] bg-gradient-to-br from-white/[0.06] via-white/[0.025] to-transparent p-4 sm:p-5">
+                    <div class="pointer-events-none absolute -right-10 -top-16 h-36 w-36 rounded-full bg-[#9945FF]/15 blur-3xl" aria-hidden="true"></div>
+                    <div class="relative">
+                      <div class="flex items-center justify-between gap-3">
+                        <p class="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">Amount due</p>
+                        <p id="previewRef" class="font-mono text-[10px] tracking-[0.02em] text-slate-500">DRAFT INVOICE</p>
+                      </div>
+                      <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <span id="previewAmount" class="preview-amount is-placeholder font-display text-[2.5rem] font-bold leading-none tracking-[-0.04em] tabular-nums sm:text-[2.75rem]">0.00</span>
+                        <span id="previewTokenBadge" class="token-badge">
+                          <svg aria-hidden="true"><use id="previewTokenIcon" href="#i-usdc"></use></svg>
+                          <span id="previewTokenText">USDC</span>
+                        </span>
+                      </div>
+                      <p id="previewAmountNote" class="mt-2.5 text-[11px] leading-snug text-slate-400">Enter an amount to preview your invoice</p>
+                    </div>
+                  </div>
+
+                  <!-- QR + payment details -->
+                  <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-5 lg:grid-cols-1 xl:grid-cols-[auto_minmax(0,1fr)] xl:gap-6">
+                    <div class="flex flex-col items-center justify-self-center">
+                      <div class="relative">
+                        <div class="pointer-events-none absolute -inset-3 rounded-[34px] bg-gradient-to-br from-[#9945FF]/30 via-transparent to-[#14F195]/25 blur-xl" aria-hidden="true"></div>
+                        <div class="qr-tile relative rounded-[28px] p-4">
+                          <div id="qrWrap" role="img" aria-label="QR code placeholder. Add a valid wallet address and amount to generate a QR code." class="relative h-[208px] w-[208px] bg-white sm:h-[232px] sm:w-[232px] xl:h-[244px] xl:w-[244px]">
+                            <div id="qrCode" aria-hidden="true"></div>
+                            <div id="qrPlaceholder" class="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 rounded-[10px] bg-[#F3F5FA] px-4 text-center">
+                              <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-sm ring-1 ring-slate-900/5" aria-hidden="true">
+                                <svg class="h-5 w-5"><use href="#i-qr"></use></svg>
+                              </span>
+                              <p id="qrPlaceholderText" class="max-w-[138px] text-[11px] font-medium leading-[1.45] text-slate-500">Add a wallet &amp; amount to generate your QR</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <p class="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
+                        <svg class="h-3.5 w-3.5 text-[#A78BFA]" aria-hidden="true"><use href="#i-scan"></use></svg>
+                        Scan to pay with any Solana wallet
+                      </p>
+                    </div>
+
+                    <div class="min-w-0 space-y-2.5">
+                      <div class="rounded-2xl border border-white/[0.06] bg-white/[0.028] px-3.5 py-3">
+                        <div class="flex items-center justify-between gap-2">
+                          <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Paying to</p>
+                          <button id="copyAddressBtn" type="button" disabled class="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-medium text-slate-400 transition hover:bg-white/[0.06] hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-400">
+                            <svg class="h-3 w-3" aria-hidden="true"><use href="#i-copy"></use></svg>
+                            Copy
+                          </button>
+                        </div>
+                        <code id="previewAddress" class="preview-address mt-1.5 block truncate font-mono text-[12px] tracking-[-0.01em]">Add wallet address</code>
+                      </div>
+
+                      <div class="grid grid-cols-2 gap-2.5">
+                        <div class="rounded-2xl border border-white/[0.06] bg-white/[0.028] px-3.5 py-3">
+                          <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Network</p>
+                          <p class="mt-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-slate-200">
+                            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#14F195] shadow-[0_0_8px_rgba(20,241,149,0.8)]"></span>
+                            Solana Mainnet
+                          </p>
+                        </div>
+                        <div class="rounded-2xl border border-white/[0.06] bg-white/[0.028] px-3.5 py-3">
+                          <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Standard</p>
+                          <p id="previewStandard" class="mt-1.5 text-[11.5px] font-medium text-slate-200">SPL Token</p>
+                        </div>
+                      </div>
+
+                      <div class="rounded-2xl border border-white/[0.06] bg-white/[0.028] px-3.5 py-3">
+                        <div class="flex items-center justify-between gap-2">
+                          <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Memo</p>
+                          <svg class="h-3.5 w-3.5 text-slate-500" aria-hidden="true"><use href="#i-receipt"></use></svg>
+                        </div>
+                        <p id="previewMemo" class="preview-memo is-placeholder mt-1.5 whitespace-pre-line break-words text-[12.5px] leading-relaxed">No memo attached yet</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- URL readout -->
+                  <div class="mt-5">
+                    <div class="mb-2 flex items-center justify-between gap-2">
+                      <span class="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">Solana Pay URL</span>
+                      <span id="urlStatus" class="url-status inline-flex items-center gap-1.5 text-[10px] font-medium">
+                        <span id="urlStatusDot" class="status-dot"></span>
+                        <span id="urlStatusText">Waiting for details</span>
+                      </span>
+                    </div>
+                    <div class="rounded-2xl border border-white/[0.07] bg-black/30 px-3.5 py-3">
+                      <code id="payUrl" class="url-code block max-h-none min-h-[42px] overflow-y-auto break-all font-mono text-[11px] leading-[1.65] sm:max-h-[64px]">Complete the wallet and amount fields to generate your link.</code>
+                    </div>
+                  </div>
+
+                  <!-- Actions -->
+                  <div class="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <button id="copyLinkBtn" type="button" disabled class="btn-primary inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-[13px] font-semibold text-white">
+                      <svg class="h-4 w-4 shrink-0" aria-hidden="true"><use href="#i-copy"></use></svg>
+                      <span>Copy Payment Link</span>
+                    </button>
+                    <button id="downloadBtn" type="button" disabled class="btn-secondary inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-[13px] font-semibold">
+                      <svg class="h-4 w-4 shrink-0" aria-hidden="true"><use href="#i-download"></use></svg>
+                      <span>Download QR Invoice PNG</span>
+                    </button>
+                  </div>
+
+                  <p class="mt-3.5 flex items-center justify-center gap-1.5 text-center text-[10.5px] leading-snug text-slate-500">
+                    <svg class="h-3 w-3 shrink-0" aria-hidden="true"><use href="#i-lock"></use></svg>
+                    Funds go straight to the recipient wallet. SolPay never holds your crypto.
+                  </p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- How it works -->
+    <section id="how-it-works" class="relative z-10 mt-4 scroll-mt-6 border-t border-white/[0.06] bg-[#05070D]/55 py-12 sm:mt-8 sm:py-16">
+      <div class="mx-auto w-full max-w-[1320px] px-5 sm:px-8">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div class="max-w-2xl">
+            <p class="text-[10.5px] font-semibold uppercase tracking-[0.22em] text-[#B794FF]">How it works</p>
+            <h2 class="mt-2.5 font-display text-[1.75rem] font-bold leading-tight tracking-[-0.035em] text-white sm:text-[2.1rem]">From scope to settled in three steps.</h2>
+          </div>
+          <p class="max-w-md text-[13.5px] leading-relaxed text-slate-400 lg:text-right">No merchant account, no custody and no code. Just a standard Solana Pay request your client can scan with any wallet.</p>
+        </div>
+
+        <div class="mt-8 grid gap-4 md:grid-cols-3">
+          <article class="step-card group relative overflow-hidden rounded-3xl border border-white/[0.07] bg-white/[0.025] p-5 hover:border-white/[0.13] hover:bg-white/[0.04] sm:p-6">
+            <div class="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-[#9945FF]/10 blur-2xl" aria-hidden="true"></div>
+            <div class="relative flex items-center justify-between">
+              <span class="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04] text-[#C9B3FF]">
+                <svg class="h-[18px] w-[18px]" aria-hidden="true"><use href="#i-receipt"></use></svg>
+              </span>
+              <span class="font-mono text-[11px] tracking-[0.08em] text-slate-500">01 / 03</span>
+            </div>
+            <h3 class="relative mt-4 font-display text-[17px] font-semibold tracking-[-0.015em] text-white">Describe the invoice</h3>
+            <p class="relative mt-1.5 text-[13px] leading-relaxed text-slate-400">Add your wallet, amount, token and a note. The link and QR encode to the Solana Pay standard as you type.</p>
+          </article>
+
+          <article class="step-card group relative overflow-hidden rounded-3xl border border-white/[0.07] bg-white/[0.025] p-5 hover:border-white/[0.13] hover:bg-white/[0.04] sm:p-6">
+            <div class="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-[#14F195]/10 blur-2xl" aria-hidden="true"></div>
+            <div class="relative flex items-center justify-between">
+              <span class="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04] text-[#8EF0C9]">
+                <svg class="h-[18px] w-[18px]" aria-hidden="true"><use href="#i-send"></use></svg>
+              </span>
+              <span class="font-mono text-[11px] tracking-[0.08em] text-slate-500">02 / 03</span>
+            </div>
+            <h3 class="relative mt-4 font-display text-[17px] font-semibold tracking-[-0.015em] text-white">Share it anywhere</h3>
+            <p class="relative mt-1.5 text-[13px] leading-relaxed text-slate-400">Copy the payment link into chat or email, or download a ready-to-send QR invoice PNG in one click.</p>
+          </article>
+
+          <article class="step-card group relative overflow-hidden rounded-3xl border border-white/[0.07] bg-white/[0.025] p-5 hover:border-white/[0.13] hover:bg-white/[0.04] sm:p-6">
+            <div class="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-[#9945FF]/10 blur-2xl" aria-hidden="true"></div>
+            <div class="relative flex items-center justify-between">
+              <span class="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04]">
+                <svg class="h-6 w-6" aria-hidden="true"><use href="#i-sol"></use></svg>
+              </span>
+              <span class="font-mono text-[11px] tracking-[0.08em] text-slate-500">03 / 03</span>
+            </div>
+            <h3 class="relative mt-4 font-display text-[17px] font-semibold tracking-[-0.015em] text-white">Get paid directly</h3>
+            <p class="relative mt-1.5 text-[13px] leading-relaxed text-slate-400">Your client scans with any Solana wallet. Funds settle straight to your wallet in seconds — no custody, no middlemen.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="relative z-10 border-t border-white/[0.06] bg-[#05060C]">
+    <div class="mx-auto flex w-full max-w-[1320px] flex-col items-center justify-between gap-3 px-5 py-6 text-center text-[11px] text-slate-500 sm:flex-row sm:px-8 sm:text-left">
+      <p>© 2026 SolPay Link Studio. Non-custodial payment links for the Solana economy.</p>
+      <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+        <span class="inline-flex items-center gap-1.5">
+          <svg class="h-3 w-3" aria-hidden="true"><use href="#i-lock"></use></svg>
+          Runs entirely in your browser
+        </span>
+        <a href="https://docs.solanapay.com/spec" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 transition hover:text-slate-300">
+          Solana Pay spec
+          <svg class="h-3 w-3" aria-hidden="true"><use href="#i-arrow-up-right"></use></svg>
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Toast -->
+  <div id="toast" class="toast pointer-events-none fixed bottom-5 left-1/2 z-[90] flex w-max max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-2xl border border-white/10 bg-[#101424]/95 px-4 py-3 text-[13px] font-medium leading-snug text-slate-100 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:bottom-6" role="status" aria-live="polite" aria-atomic="true">
+    <span id="toastSuccessIcon" class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#14F195]/15 text-[#5BF0BC]" aria-hidden="true">
+      <svg class="h-3.5 w-3.5"><use href="#i-check"></use></svg>
+    </span>
+    <span id="toastErrorIcon" class="is-hidden flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-400/15 text-rose-300" aria-hidden="true">
+      <svg class="h-3.5 w-3.5"><use href="#i-alert"></use></svg>
+    </span>
+    <span id="toastMessage">Copied</span>
+  </div>
+
+  <!-- QR library (qrcodejs via CDN, with a second CDN as fallback) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    if (typeof QRCode === 'undefined') {
+      document.write('<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"><\/script>');
+    }
+  </script>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+      const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+      const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]+$/;
+      const MAX_DECIMALS = { USDC: 6, SOL: 9 };
+      const QUICK_AMOUNTS = { USDC: ['25', '50', '100', '500'], SOL: ['0.5', '1', '5', '10'] };
+      const DEMO = {
+        recipient: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+        amount: '1250',
+        token: 'USDC',
+        merchant: 'Amani Okafor Studio',
+        memo: 'Brand identity & landing page — 50% deposit'
+      };
+      const QR_DEFAULT_HINT = 'Add a wallet & amount to generate your QR';
+      const QR_LIB_ERROR = 'QR library could not load. Check your connection and refresh.';
+      const FONT_DISPLAY = '"Space Grotesk", "Inter", system-ui, sans-serif';
+      const FONT_SANS = '"Inter", system-ui, -apple-system, sans-serif';
+      const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        form: $('invoiceForm'),
+        demoBtn: $('demoBtn'),
+        recipient: $('recipient'),
+        recipientValidIcon: $('recipientValidIcon'),
+        recipientInvalidIcon: $('recipientInvalidIcon'),
+        recipientError: $('recipientError'),
+        recipientErrorText: $('recipientErrorText'),
+        amount: $('amount'),
+        amountPrefixUsdc: $('amountPrefixUsdc'),
+        amountPrefixSol: $('amountPrefixSol'),
+        amountError: $('amountError'),
+        amountErrorText: $('amountErrorText'),
+        quickAmounts: $('quickAmounts'),
+        tokenBtns: Array.from(document.querySelectorAll('.token-btn')),
+        merchant: $('merchant'),
+        merchantCount: $('merchantCount'),
+        memo: $('memo'),
+        memoCount: $('memoCount'),
+        invoiceCard: $('invoiceCard'),
+        merchantAvatar: $('merchantAvatar'),
+        previewMerchant: $('previewMerchant'),
+        previewRef: $('previewRef'),
+        previewAmount: $('previewAmount'),
+        previewTokenBadge: $('previewTokenBadge'),
+        previewTokenIcon: $('previewTokenIcon'),
+        previewTokenText: $('previewTokenText'),
+        previewAmountNote: $('previewAmountNote'),
+        previewAddress: $('previewAddress'),
+        copyAddressBtn: $('copyAddressBtn'),
+        previewStandard: $('previewStandard'),
+        previewMemo: $('previewMemo'),
+        qrWrap: $('qrWrap'),
+        qrCode: $('qrCode'),
+        qrPlaceholder: $('qrPlaceholder'),
+        qrPlaceholderText: $('qrPlaceholderText'),
+        payUrl: $('payUrl'),
+        urlStatus: $('urlStatus'),
+        urlStatusDot: $('urlStatusDot'),
+        urlStatusText: $('urlStatusText'),
+        copyLinkBtn: $('copyLinkBtn'),
+        downloadBtn: $('downloadBtn'),
+        toast: $('toast'),
+        toastMessage: $('toastMessage'),
+        toastSuccessIcon: $('toastSuccessIcon'),
+        toastErrorIcon: $('toastErrorIcon')
+      };
+
+      const state = {
+        token: 'USDC',
+        recipientTouched: false,
+        amountTouched: false,
+        current: null,
+        lastQrUrl: null,
+        toastTimer: null
+      };
+
+      /* ------------------------------------------------------------------
+         Validation + encoding helpers
+      ------------------------------------------------------------------ */
+      function base58ByteLength(value) {
+        let n = 0n;
+        for (let i = 0; i < value.length; i += 1) {
+          n = n * 58n + BigInt(BASE58_ALPHABET.indexOf(value[i]));
+        }
+        let leadingZeros = 0;
+        while (leadingZeros < value.length && value[leadingZeros] === '1') leadingZeros += 1;
+        let bytes = 0;
+        while (n > 0n) {
+          n >>= 8n;
+          bytes += 1;
+        }
+        return leadingZeros + bytes;
+      }
+
+      function recipientProblem(address) {
+        if (!address) return 'Enter the recipient wallet address.';
+        if (!BASE58_RE.test(address)) return 'Wallet addresses use base58 — 0, O, I and l aren’t allowed.';
+        if (address.length < 32 || address.length > 44) return 'A Solana address must be 32–44 characters long.';
+        if (base58ByteLength(address) !== 32) return 'That doesn’t decode to a valid 32-byte Solana address.';
+        return '';
+      }
+
+      function sanitizeAmount(raw, token) {
+        let value = String(raw).replace(/[,\s$]/g, '').replace(/[^\d.]/g, '');
+        const firstDot = value.indexOf('.');
+        if (firstDot !== -1) {
+          value = value.slice(0, firstDot + 1) + value.slice(firstDot + 1).replace(/\./g, '');
+        }
+        if (value.startsWith('.')) value = '0' + value;
+        let [intPart = '', decPart] = value.split('.');
+        intPart = intPart.replace(/^0+(?=\d)/, '').slice(0, 12);
+        let output = intPart;
+        if (decPart !== undefined) output += '.' + decPart.slice(0, MAX_DECIMALS[token]);
+        return output;
+      }
+
+      function normalizeAmount(raw) {
+        if (!raw) return '';
+        const dot = raw.indexOf('.');
+        if (dot === -1) return raw.replace(/^0+(?=\d)/, '');
+        const intPart = raw.slice(0, dot).replace(/^0+(?=\d)/, '') || '0';
+        const decPart = raw.slice(dot + 1).replace(/0+$/, '');
+        return decPart ? intPart + '.' + decPart : intPart;
+      }
+
+      function amountProblem(amount) {
+        if (!amount) return 'Enter an amount to request.';
+        const numeric = Number(amount);
+        if (!Number.isFinite(numeric) || numeric <= 0) return 'Amount must be greater than zero.';
+        if (numeric > 1e12) return 'That amount is too large.';
+        return '';
+      }
+
+      function formatDisplayAmount(amount, token) {
+        const numeric = Number(amount);
+        if (!amount || !Number.isFinite(numeric) || numeric <= 0) return '0.00';
+        return new Intl.NumberFormat('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: MAX_DECIMALS[token]
+        }).format(numeric);
+      }
+
+      function shortAddress(address) {
+        return address.slice(0, 6) + '…' + address.slice(-6);
+      }
+
+      function buildPaymentUrl(values) {
+        const params = ['amount=' + encodeURIComponent(values.amount)];
+        if (values.token === 'USDC') params.push('spl-token=' + USDC_MINT);
+        if (values.merchant) params.push('label=' + encodeURIComponent(values.merchant));
+        if (values.memo) params.push('message=' + encodeURIComponent(values.memo));
+        return 'solana:' + values.recipient + '?' + params.join('&');
+      }
+
+      function makeInvoiceRef(url) {
+        let hash = 2166136261;
+        for (let i = 0; i < url.length; i += 1) {
+          hash ^= url.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+        return 'SP-' + (hash >>> 0).toString(16).toUpperCase().padStart(8, '0').slice(0, 4);
+      }
+
+      function getInitial(name) {
+        if (!name) return 'S';
+        try {
+          const match = name.match(/[\p{L}\p{N}]/u);
+          return match ? match[0].toLocaleUpperCase() : 'S';
+        } catch (error) {
+          return name.trim().charAt(0).toUpperCase() || 'S';
+        }
+      }
+
+      function readCurrent() {
+        const recipient = els.recipient.value.trim();
+        const rawAmount = els.amount.value;
+        const cleanedAmount = sanitizeAmount(rawAmount, state.token);
+        const amount = normalizeAmount(cleanedAmount);
+        const token = state.token;
+        const merchant = els.merchant.value.trim();
+        const memo = els.memo.value.trim();
+        const rError = recipientProblem(recipient);
+        const aError = amountProblem(amount);
+        const recipientValid = rError === '';
+        const amountValid = aError === '';
+        const valid = recipientValid && amountValid;
+        const url = valid
+          ? buildPaymentUrl({ recipient, amount, token, merchant, memo })
+          : '';
+        return {
+          recipient,
+          rawAmount,
+          amount,
+          token,
+          merchant,
+          memo,
+          rError,
+          aError,
+          recipientValid,
+          amountValid,
+          valid,
+          url,
+          ref: valid ? makeInvoiceRef(url) : ''
+        };
+      }
+
+      /* ------------------------------------------------------------------
+         Toast + clipboard
+      ------------------------------------------------------------------ */
+      function showToast(message, type = 'success') {
+        window.clearTimeout(state.toastTimer);
+        const isError = type === 'error';
+        els.toastMessage.textContent = message;
+        els.toastSuccessIcon.classList.toggle('is-hidden', isError);
+        els.toastErrorIcon.classList.toggle('is-hidden', !isError);
+        els.toast.classList.add('is-visible');
+        state.toastTimer = window.setTimeout(() => {
+          els.toast.classList.remove('is-visible');
+        }, 3000);
+      }
+
+      function fallbackCopy(text) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.top = '0';
+        textarea.style.left = '-9999px';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        textarea.setSelectionRange(0, text.length);
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } finally {
+          textarea.remove();
+        }
+        if (!copied) throw new Error('Copy command was rejected');
+      }
+
+      async function copyToClipboard(text, successMessage) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            fallbackCopy(text);
+          }
+          showToast(successMessage, 'success');
+        } catch (error) {
+          try {
+            fallbackCopy(text);
+            showToast(successMessage, 'success');
+          } catch (fallbackError) {
+            console.error('Copy failed:', fallbackError);
+            showToast('Couldn’t copy automatically. Select the text and copy it manually.', 'error');
+          }
+        }
+      }
+
+      function copyPaymentLink() {
+        const values = readCurrent();
+        if (!values.valid) {
+          showToast('Add a valid wallet address and amount first.', 'error');
+          return;
+        }
+        copyToClipboard(values.url, 'Payment link copied to clipboard');
+      }
+
+      function copyRecipientAddress() {
+        const values = readCurrent();
+        if (!values.recipientValid) {
+          showToast('Add a valid wallet address first.', 'error');
+          return;
+        }
+        copyToClipboard(values.recipient, 'Wallet address copied to clipboard');
+      }
+
+      /* ------------------------------------------------------------------
+         QR code
+      ------------------------------------------------------------------ */
+      function qrHint(values) {
+        if (!values.recipient && !values.rawAmount) return QR_DEFAULT_HINT;
+        if (values.recipient && !values.recipientValid) return 'Enter a valid wallet address to generate the QR';
+        if (!values.recipient) return 'Add your wallet address to generate the QR';
+        if (!values.rawAmount) return 'Add an amount to generate the QR';
+        if (!values.amountValid) return 'Enter an amount greater than zero to generate the QR';
+        return QR_DEFAULT_HINT;
+      }
+
+      function syncQr(url, values) {
+        if (url === state.lastQrUrl) {
+          if (!url) els.qrPlaceholderText.textContent = qrHint(values);
+          return;
+        }
+        state.lastQrUrl = url;
+        els.qrCode.replaceChildren();
+        els.qrCode.removeAttribute('title');
+        els.qrWrap.removeAttribute('title');
+
+        if (!url) {
+          const hint = qrHint(values);
+          els.qrPlaceholderText.textContent = hint;
+          els.qrPlaceholder.classList.remove('is-hidden');
+          els.qrWrap.setAttribute('aria-label', 'QR code placeholder. ' + hint + '.');
+          return;
+        }
+
+        if (typeof window.QRCode === 'undefined') {
+          els.qrPlaceholderText.textContent = QR_LIB_ERROR;
+          els.qrPlaceholder.classList.remove('is-hidden');
+          els.qrWrap.setAttribute('aria-label', 'QR code unavailable. ' + QR_LIB_ERROR);
+          return;
+        }
+
+        try {
+          const options = {
+            text: url,
+            colorDark: '#0A0D18',
+            colorLight: '#FFFFFF',
+            correctLevel: window.QRCode.CorrectLevel.M
+          };
+
+          // First pass measures the QR version, second pass renders at an exact
+          // multiple of the module count (16px per module) so the downscaled
+          // display image stays razor sharp and easy to scan.
+          let qr = new window.QRCode(els.qrCode, Object.assign({ width: 640, height: 640 }, options));
+          let modules = 0;
+          try {
+            modules = qr._oQRCode.getModuleCount();
+          } catch (measureError) {
+            modules = 0;
+          }
+          if (modules > 0) {
+            const exactSize = modules * 16;
+            if (exactSize !== 640) {
+              els.qrCode.replaceChildren();
+              qr = new window.QRCode(els.qrCode, Object.assign({ width: exactSize, height: exactSize }, options));
+            }
+          }
+          els.qrCode.removeAttribute('title');
+          els.qrPlaceholder.classList.add('is-hidden');
+          els.qrWrap.setAttribute(
+            'aria-label',
+            'Solana Pay QR code for ' + formatDisplayAmount(values.amount, values.token) + ' ' + values.token + ' to ' + shortAddress(values.recipient) + '.'
+          );
+        } catch (error) {
+          console.error('QR generation failed:', error);
+          els.qrCode.replaceChildren();
+          els.qrPlaceholderText.textContent = 'Could not encode this invoice. Try a shorter note.';
+          els.qrPlaceholder.classList.remove('is-hidden');
+          els.qrWrap.setAttribute('aria-label', 'QR code could not be generated.');
+        }
+      }
+
+      /* ------------------------------------------------------------------
+         UI rendering
+      ------------------------------------------------------------------ */
+      function renderQuickAmounts() {
+        els.quickAmounts.replaceChildren();
+        QUICK_AMOUNTS[state.token].forEach((value) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'chip-btn';
+          button.dataset.amount = value;
+          button.textContent = state.token === 'USDC' ? '$' + value : value;
+          button.setAttribute('aria-label', 'Set amount to ' + value + ' ' + state.token);
+          button.addEventListener('click', () => {
+            els.amount.value = value;
+            state.amountTouched = true;
+            updateUI();
+            els.amount.focus({ preventScroll: true });
+          });
+          els.quickAmounts.appendChild(button);
+        });
+      }
+
+      function applyTokenUI() {
+        els.tokenBtns.forEach((button) => {
+          button.setAttribute('aria-pressed', button.dataset.token === state.token ? 'true' : 'false');
+        });
+        els.amountPrefixUsdc.classList.toggle('is-hidden', state.token !== 'USDC');
+        els.amountPrefixSol.classList.toggle('is-hidden', state.token !== 'SOL');
+        renderQuickAmounts();
+      }
+
+      function applyAmountScale(displayAmount) {
+        const length = displayAmount.length;
+        let size = '';
+        if (length > 21) size = '1.05rem';
+        else if (length > 18) size = '1.25rem';
+        else if (length > 16) size = '1.55rem';
+        else if (length > 12) size = '1.9rem';
+        else if (length > 9) size = '2.2rem';
+        els.previewAmount.style.fontSize = size;
+      }
+
+      function updateUI() {
+        const values = readCurrent();
+        state.current = values;
+
+        els.merchantCount.textContent = els.merchant.value.length + '/40';
+        els.memoCount.textContent = els.memo.value.length + '/120';
+
+        /* Recipient field */
+        const showRecipientError = state.recipientTouched && !values.recipientValid;
+        els.recipient.classList.toggle('is-valid', values.recipientValid);
+        els.recipient.classList.toggle('is-invalid', showRecipientError);
+        els.recipient.setAttribute('aria-invalid', showRecipientError ? 'true' : 'false');
+        els.recipientValidIcon.classList.toggle('is-hidden', !values.recipientValid);
+        els.recipientInvalidIcon.classList.toggle('is-hidden', !(values.recipient && !values.recipientValid));
+        els.recipientError.classList.toggle('is-hidden', !showRecipientError);
+        if (showRecipientError) els.recipientErrorText.textContent = values.rError;
+
+        /* Amount field */
+        const showAmountError = state.amountTouched && !values.amountValid;
+        els.amount.classList.toggle('is-valid', values.amountValid);
+        els.amount.classList.toggle('is-invalid', showAmountError);
+        els.amount.setAttribute('aria-invalid', showAmountError ? 'true' : 'false');
+        els.amountError.classList.toggle('is-hidden', !showAmountError);
+        if (showAmountError) els.amountErrorText.textContent = values.aError;
+
+        /* Quick-amount chips */
+        const numericAmount = values.amount ? Number(values.amount) : NaN;
+        els.quickAmounts.querySelectorAll('.chip-btn').forEach((chip) => {
+          const active = Number.isFinite(numericAmount) && numericAmount > 0 && Number(chip.dataset.amount) === numericAmount;
+          chip.classList.toggle('is-active', active);
+        });
+
+        /* Merchant identity */
+        els.previewMerchant.textContent = values.merchant || 'Your Studio';
+        els.previewMerchant.title = values.merchant || '';
+        els.previewMerchant.classList.toggle('is-placeholder', !values.merchant);
+        els.merchantAvatar.textContent = getInitial(values.merchant);
+        els.merchantAvatar.classList.toggle('is-placeholder', !values.merchant);
+
+        /* Amount + token */
+        const displayAmount = values.amountValid ? formatDisplayAmount(values.amount, values.token) : '0.00';
+        els.previewAmount.textContent = displayAmount;
+        els.previewAmount.title = values.amountValid ? displayAmount + ' ' + values.token : '';
+        els.previewAmount.classList.toggle('is-placeholder', !values.amountValid);
+        applyAmountScale(displayAmount);
+        els.previewTokenText.textContent = values.token;
+        els.previewTokenIcon.setAttribute('href', values.token === 'USDC' ? '#i-usdc' : '#i-sol');
+        els.previewTokenBadge.classList.toggle('is-sol', values.token === 'SOL');
+        els.previewAmountNote.textContent = values.amountValid
+          ? (values.token === 'USDC'
+              ? 'SPL token transfer · settles in under a second'
+              : 'Native SOL transfer · settles in under a second')
+          : 'Enter an amount to preview your invoice';
+
+        /* Invoice reference */
+        els.previewRef.textContent = values.valid ? 'INVOICE #' + values.ref : 'DRAFT INVOICE';
+
+        /* Recipient in preview */
+        if (values.recipientValid) {
+          els.previewAddress.textContent = shortAddress(values.recipient);
+          els.previewAddress.title = values.recipient;
+          els.previewAddress.classList.add('is-valid');
+          els.previewAddress.classList.remove('is-invalid');
+        } else if (values.recipient) {
+          els.previewAddress.textContent = 'Invalid wallet address';
+          els.previewAddress.title = values.rError;
+          els.previewAddress.classList.remove('is-valid');
+          els.previewAddress.classList.add('is-invalid');
+        } else {
+          els.previewAddress.textContent = 'Add wallet address';
+          els.previewAddress.removeAttribute('title');
+          els.previewAddress.classList.remove('is-valid', 'is-invalid');
+        }
+        els.previewStandard.textContent = values.token === 'USDC' ? 'SPL Token' : 'Native SOL';
+
+        /* Memo */
+        els.previewMemo.textContent = values.memo || 'No memo attached yet';
+        els.previewMemo.title = values.memo || '';
+        els.previewMemo.classList.toggle('is-placeholder', !values.memo);
+
+        /* Solana Pay URL readout */
+        if (values.valid) {
+          const prefix = document.createElement('span');
+          prefix.className = 'url-prefix';
+          prefix.textContent = 'solana:';
+          const rest = document.createElement('span');
+          rest.textContent = values.url.slice('solana:'.length);
+          els.payUrl.replaceChildren(prefix, rest);
+          els.payUrl.classList.add('is-live');
+          els.payUrl.title = values.url;
+          els.urlStatus.classList.add('is-live');
+          els.urlStatusDot.classList.add('is-live');
+          els.urlStatusText.textContent = 'Link ready';
+        } else {
+          els.payUrl.textContent = 'Complete the wallet and amount fields to generate your link.';
+          els.payUrl.classList.remove('is-live');
+          els.payUrl.removeAttribute('title');
+          els.urlStatus.classList.remove('is-live');
+          els.urlStatusDot.classList.remove('is-live');
+          els.urlStatusText.textContent = 'Waiting for details';
+        }
+
+        /* Actions */
+        els.copyLinkBtn.disabled = !values.valid;
+        els.downloadBtn.disabled = !values.valid;
+        els.copyAddressBtn.disabled = !values.recipientValid;
+
+        syncQr(values.url, values);
+      }
+
+      /* ------------------------------------------------------------------
+         Form interactions
+      ------------------------------------------------------------------ */
+      function selectToken(token) {
+        if (token !== 'USDC' && token !== 'SOL') return;
+        if (token === state.token) return;
+        state.token = token;
+        if (els.amount.value) els.amount.value = sanitizeAmount(els.amount.value, token);
+        applyTokenUI();
+        updateUI();
+      }
+
+      function fillDemo() {
+        els.recipient.value = DEMO.recipient;
+        els.merchant.value = DEMO.merchant;
+        els.memo.value = DEMO.memo;
+        state.token = DEMO.token;
+        els.amount.value = sanitizeAmount(DEMO.amount, DEMO.token);
+        state.recipientTouched = true;
+        state.amountTouched = true;
+        applyTokenUI();
+        updateUI();
+
+        els.form.classList.remove('demo-filled');
+        void els.form.offsetWidth;
+        els.form.classList.add('demo-filled');
+        window.setTimeout(() => els.form.classList.remove('demo-filled'), 1300);
+        showToast('Demo invoice loaded — ready to copy or download.', 'success');
+      }
+
+      els.recipient.addEventListener('input', updateUI);
+      els.recipient.addEventListener('blur', () => {
+        state.recipientTouched = true;
+        updateUI();
+      });
+
+      els.amount.addEventListener('input', () => {
+        const clean = sanitizeAmount(els.amount.value, state.token);
+        if (clean !== els.amount.value) els.amount.value = clean;
+        updateUI();
+      });
+      els.amount.addEventListener('blur', () => {
+        state.amountTouched = true;
+        updateUI();
+      });
+
+      els.merchant.addEventListener('input', updateUI);
+      els.memo.addEventListener('input', updateUI);
+
+      els.form.addEventListener('submit', (event) => {
+        event.preventDefault();
+      });
+
+      els.tokenBtns.forEach((button) => {
+        button.addEventListener('click', () => selectToken(button.dataset.token));
+      });
+
+      els.demoBtn.addEventListener('click', fillDemo);
+      els.copyLinkBtn.addEventListener('click', copyPaymentLink);
+      els.copyAddressBtn.addEventListener('click', copyRecipientAddress);
+      els.downloadBtn.addEventListener('click', () => downloadInvoicePng());
+
+      /* Pointer-reactive card sheen */
+      if (els.invoiceCard) {
+        els.invoiceCard.addEventListener('pointermove', (event) => {
+          const rect = els.invoiceCard.getBoundingClientRect();
+          els.invoiceCard.style.setProperty('--mx', (event.clientX - rect.left).toFixed(1) + 'px');
+          els.invoiceCard.style.setProperty('--my', (event.clientY - rect.top).toFixed(1) + 'px');
+        });
+        els.invoiceCard.addEventListener('pointerleave', () => {
+          els.invoiceCard.style.removeProperty('--mx');
+          els.invoiceCard.style.removeProperty('--my');
+        });
+      }
+
+      /* ------------------------------------------------------------------
+         PNG invoice export (canvas)
+      ------------------------------------------------------------------ */
+      function roundRectPath(ctx, x, y, width, height, radius) {
+        const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + width, y, x + width, y + height, r);
+        ctx.arcTo(x + width, y + height, x, y + height, r);
+        ctx.arcTo(x, y + height, x, y, r);
+        ctx.arcTo(x, y, x + width, y, r);
+        ctx.closePath();
+      }
+
+      function fillRounded(ctx, x, y, width, height, radius, fill) {
+        roundRectPath(ctx, x, y, width, height, radius);
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+
+      function strokeRounded(ctx, x, y, width, height, radius, stroke, lineWidth) {
+        roundRectPath(ctx, x, y, width, height, radius);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+
+      function measureTracked(ctx, text, spacing) {
+        let width = 0;
+        const characters = Array.from(text);
+        for (let i = 0; i < characters.length; i += 1) width += ctx.measureText(characters[i]).width;
+        return width + spacing * Math.max(0, characters.length - 1);
+      }
+
+      function drawTrackedText(ctx, text, x, y, spacing, align = 'left') {
+        const characters = Array.from(text);
+        const widths = characters.map((character) => ctx.measureText(character).width);
+        const total = widths.reduce((sum, width) => sum + width, 0) + spacing * Math.max(0, characters.length - 1);
+        let cursor = x;
+        if (align === 'center') cursor = x - total / 2;
+        else if (align === 'right') cursor = x - total;
+        const previousAlign = ctx.textAlign;
+        ctx.textAlign = 'left';
+        characters.forEach((character, index) => {
+          ctx.fillText(character, cursor, y);
+          cursor += widths[index] + spacing;
+        });
+        ctx.textAlign = previousAlign;
+        return total;
+      }
+
+      function fitFontSize(ctx, text, maxWidth, startSize, minSize, weight, family) {
+        let size = startSize;
+        while (size > minSize) {
+          ctx.font = weight + ' ' + size + 'px ' + family;
+          if (ctx.measureText(text).width <= maxWidth) break;
+          size -= 2;
+        }
+        ctx.font = weight + ' ' + size + 'px ' + family;
+        return size;
+      }
+
+      function truncateText(ctx, text, maxWidth) {
+        if (ctx.measureText(text).width <= maxWidth) return text;
+        let shortened = text;
+        while (shortened.length > 1 && ctx.measureText(shortened + '…').width > maxWidth) {
+          shortened = shortened.slice(0, -1);
+        }
+        return shortened.trimEnd() + '…';
+      }
+
+      function wrapCanvasText(ctx, text, maxWidth, maxLines) {
+        const normalized = String(text).replace(/\s+/g, ' ').trim();
+        if (!normalized) return [];
+
+        const words = [];
+        normalized.split(' ').forEach((word) => {
+          if (ctx.measureText(word).width <= maxWidth) {
+            words.push(word);
+            return;
+          }
+          let chunk = '';
+          Array.from(word).forEach((character) => {
+            if (chunk && ctx.measureText(chunk + character).width > maxWidth) {
+              words.push(chunk);
+              chunk = character;
+            } else {
+              chunk += character;
+            }
+          });
+          if (chunk) words.push(chunk);
+        });
+
+        const lines = [];
+        let line = '';
+        let overflow = false;
+        for (let i = 0; i < words.length; i += 1) {
+          const candidate = line ? line + ' ' + words[i] : words[i];
+          if (ctx.measureText(candidate).width <= maxWidth) {
+            line = candidate;
+          } else if (lines.length < maxLines - 1) {
+            lines.push(line);
+            line = words[i];
+          } else {
+            overflow = true;
+            break;
+          }
+        }
+        if (line) {
+          if (overflow) {
+            let shortened = line;
+            while (shortened.length > 1 && ctx.measureText(shortened + '…').width > maxWidth) {
+              shortened = shortened.slice(0, -1);
+            }
+            line = shortened.trimEnd() + '…';
+          }
+          lines.push(line);
+        }
+        return lines.slice(0, maxLines);
+      }
+
+      function drawTokenIcon(ctx, cx, cy, radius, token) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        if (token === 'USDC') {
+          const gradient = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+          gradient.addColorStop(0, '#3B8FE8');
+          gradient.addColorStop(1, '#1F66B8');
+          ctx.fillStyle = gradient;
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '700 ' + Math.round(radius * 1.28) + 'px ' + FONT_SANS;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('$', cx, cy + radius * 0.08);
+        } else {
+          const gradient = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+          gradient.addColorStop(0, '#9945FF');
+          gradient.addColorStop(0.55, '#7C6BFF');
+          gradient.addColorStop(1, '#14F195');
+          ctx.fillStyle = gradient;
+          ctx.fill();
+          ctx.fillStyle = '#090C17';
+          const left = cx - radius * 0.62;
+          const right = cx + radius * 0.62;
+          const barHeight = radius * 0.27;
+          const slant = radius * 0.28;
+          const gap = radius * 0.15;
+          const top = cy - (barHeight * 3 + gap * 2) / 2;
+          [1, -1, 1].forEach((direction, index) => {
+            const y = top + index * (barHeight + gap);
+            ctx.beginPath();
+            if (direction === 1) {
+              ctx.moveTo(left + slant, y);
+              ctx.lineTo(right, y);
+              ctx.lineTo(right - slant, y + barHeight);
+              ctx.lineTo(left, y + barHeight);
+            } else {
+              ctx.moveTo(left, y);
+              ctx.lineTo(right - slant, y);
+              ctx.lineTo(right, y + barHeight);
+              ctx.lineTo(left + slant, y + barHeight);
+            }
+            ctx.closePath();
+            ctx.fill();
+          });
+        }
+        ctx.restore();
+      }
+
+      function drawTokenPill(ctx, x, y, width, height, token) {
+        ctx.save();
+        const gradient = ctx.createLinearGradient(x, y, x + width, y + height);
+        if (token === 'USDC') {
+          gradient.addColorStop(0, 'rgba(39, 117, 202, 0.36)');
+          gradient.addColorStop(1, 'rgba(39, 117, 202, 0.12)');
+          fillRounded(ctx, x, y, width, height, height / 2, gradient);
+          strokeRounded(ctx, x + 1, y + 1, width - 2, height - 2, (height - 2) / 2, 'rgba(101, 166, 255, 0.5)', 1.8);
+          drawTokenIcon(ctx, x + 32, y + height / 2, 17, token);
+          ctx.fillStyle = '#B4D4FF';
+          ctx.font = '700 22px ' + FONT_DISPLAY;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('USDC', x + 58, y + height / 2 + 1);
+        } else {
+          gradient.addColorStop(0, 'rgba(153, 69, 255, 0.36)');
+          gradient.addColorStop(1, 'rgba(20, 241, 149, 0.15)');
+          fillRounded(ctx, x, y, width, height, height / 2, gradient);
+          strokeRounded(ctx, x + 1, y + 1, width - 2, height - 2, (height - 2) / 2, 'rgba(183, 148, 255, 0.5)', 1.8);
+          drawTokenIcon(ctx, x + 32, y + height / 2, 17, token);
+          ctx.fillStyle = '#E5DAFF';
+          ctx.font = '700 22px ' + FONT_DISPLAY;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('SOL', x + 58, y + height / 2 + 1);
+        }
+        ctx.restore();
+      }
+
+      function buildInvoiceCanvas(values) {
+        const qrSource = els.qrCode.querySelector('canvas');
+        if (!qrSource) throw new Error('QR code is not ready');
+
+        const W = 1200;
+        const H = 1640;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D is not supported');
+
+        const displayAmount = formatDisplayAmount(values.amount, values.token);
+        const merchant = values.merchant || 'Your Studio';
+        const memo = values.memo || 'Payment request via Solana Pay';
+        const standard = values.token === 'USDC' ? 'SPL Token' : 'Native SOL';
+
+        /* Background */
+        ctx.fillStyle = '#060810';
+        ctx.fillRect(0, 0, W, H);
+
+        let gradient = ctx.createRadialGradient(1010, 40, 0, 1010, 40, 860);
+        gradient.addColorStop(0, 'rgba(153, 69, 255, 0.42)');
+        gradient.addColorStop(0.55, 'rgba(124, 92, 255, 0.12)');
+        gradient.addColorStop(1, 'rgba(153, 69, 255, 0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, W, H);
+
+        gradient = ctx.createRadialGradient(80, 1600, 0, 80, 1600, 820);
+        gradient.addColorStop(0, 'rgba(20, 241, 149, 0.2)');
+        gradient.addColorStop(1, 'rgba(20, 241, 149, 0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, W, H);
+
+        gradient = ctx.createRadialGradient(80, 80, 0, 80, 80, 600);
+        gradient.addColorStop(0, 'rgba(37, 99, 235, 0.16)');
+        gradient.addColorStop(1, 'rgba(37, 99, 235, 0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.lineWidth = 1;
+        for (let x = 32; x < W; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x + 0.5, 0);
+          ctx.lineTo(x + 0.5, H);
+          ctx.stroke();
+        }
+        for (let y = 24; y < H; y += 64) {
+          ctx.beginPath();
+          ctx.moveTo(0, y + 0.5);
+          ctx.lineTo(W, y + 0.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        /* Invoice card */
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+        ctx.shadowBlur = 70;
+        ctx.shadowOffsetY = 28;
+        fillRounded(ctx, 56, 56, 1088, 1528, 44, '#0B0F1D');
+        ctx.restore();
+
+        const cardGradient = ctx.createLinearGradient(56, 56, 1144, 1584);
+        cardGradient.addColorStop(0, '#0F1429');
+        cardGradient.addColorStop(0.5, '#0B0F1E');
+        cardGradient.addColorStop(1, '#090D18');
+        roundRectPath(ctx, 56, 56, 1088, 1528, 44);
+        ctx.fillStyle = cardGradient;
+        ctx.fill();
+        roundRectPath(ctx, 57, 57, 1086, 1526, 43);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.save();
+        roundRectPath(ctx, 56, 56, 1088, 1528, 44);
+        ctx.clip();
+        const topLine = ctx.createLinearGradient(56, 0, 1144, 0);
+        topLine.addColorStop(0, 'rgba(153, 69, 255, 0)');
+        topLine.addColorStop(0.22, 'rgba(153, 69, 255, 0.95)');
+        topLine.addColorStop(0.62, 'rgba(20, 241, 149, 0.85)');
+        topLine.addColorStop(1, 'rgba(20, 241, 149, 0)');
+        ctx.fillStyle = topLine;
+        ctx.fillRect(56, 56, 1088, 4);
+        const innerGlow = ctx.createRadialGradient(980, 150, 0, 980, 150, 520);
+        innerGlow.addColorStop(0, 'rgba(153, 69, 255, 0.18)');
+        innerGlow.addColorStop(1, 'rgba(153, 69, 255, 0)');
+        ctx.fillStyle = innerGlow;
+        ctx.fillRect(560, 56, 584, 620);
+        ctx.restore();
+
+        /* Brand header */
+        const logoGradient = ctx.createLinearGradient(108, 108, 168, 168);
+        logoGradient.addColorStop(0, '#9945FF');
+        logoGradient.addColorStop(0.55, '#7C6BFF');
+        logoGradient.addColorStop(1, '#14F195');
+        fillRounded(ctx, 108, 108, 60, 60, 18, logoGradient);
+
+        ctx.fillStyle = '#090C17';
+        const barWidth = 34;
+        const barHeight = 5.2;
+        const barSlant = 4.4;
+        const barGap = 3.2;
+        const barLeft = 138 - barWidth / 2;
+        const barRight = 138 + barWidth / 2;
+        const barsTop = 138 - (barHeight * 3 + barGap * 2) / 2;
+        [1, -1, 1].forEach((direction, index) => {
+          const y = barsTop + index * (barHeight + barGap);
+          ctx.beginPath();
+          if (direction === 1) {
+            ctx.moveTo(barLeft + barSlant, y);
+            ctx.lineTo(barRight, y);
+            ctx.lineTo(barRight - barSlant, y + barHeight);
+            ctx.lineTo(barLeft, y + barHeight);
+          } else {
+            ctx.moveTo(barLeft, y);
+            ctx.lineTo(barRight - barSlant, y);
+            ctx.lineTo(barRight, y + barHeight);
+            ctx.lineTo(barLeft + barSlant, y + barHeight);
+          }
+          ctx.closePath();
+          ctx.fill();
+        });
+
+        ctx.textBaseline = 'alphabetic';
+        ctx.textAlign = 'left';
+        ctx.font = '700 32px ' + FONT_DISPLAY;
+        ctx.fillStyle = '#FFFFFF';
+        const brand = 'SolPay';
+        ctx.fillText(brand, 186, 142);
+        const brandWidth = ctx.measureText(brand).width;
+        ctx.font = '500 32px ' + FONT_DISPLAY;
+        ctx.fillStyle = '#C7CEE0';
+        ctx.fillText('Link Studio', 186 + brandWidth + 10, 142);
+        ctx.font = '600 12px ' + FONT_SANS;
+        ctx.fillStyle = '#7F8BA6';
+        drawTrackedText(ctx, 'SOLANA PAY INVOICE STUDIO', 187, 167, 2.6);
+
+        /* Powered-by badge */
+        ctx.font = '600 12px ' + FONT_SANS;
+        const badgeText = 'POWERED BY SOLANA PAY';
+        const badgeSpacing = 2.2;
+        const badgeWidth = measureTracked(ctx, badgeText, badgeSpacing) + 44;
+        const badgeX = 1092 - badgeWidth;
+        const badgeY = 118;
+        const badgeHeight = 40;
+        fillRounded(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 20, 'rgba(255, 255, 255, 0.045)');
+        strokeRounded(ctx, badgeX + 1, badgeY + 1, badgeWidth - 2, badgeHeight - 2, 19, 'rgba(255, 255, 255, 0.13)', 1.5);
+        ctx.fillStyle = '#C3CCDE';
+        drawTrackedText(ctx, badgeText, badgeX + 22, badgeY + 25, badgeSpacing);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(108, 206, 984, 1.5);
+
+        /* Payment eyebrow */
+        ctx.font = '700 15px ' + FONT_SANS;
+        ctx.fillStyle = '#C2A6FF';
+        drawTrackedText(ctx, 'PAYMENT REQUEST', 108, 264, 3.2);
+        ctx.font = '500 17px ' + FONT_MONO;
+        ctx.fillStyle = '#7F8BA6';
+        ctx.textAlign = 'right';
+        ctx.fillText('INVOICE #' + values.ref, 1092, 264);
+        ctx.textAlign = 'left';
+
+        /* Merchant + memo */
+        fitFontSize(ctx, merchant, 930, 58, 34, '700', FONT_DISPLAY);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(truncateText(ctx, merchant, 930), 108, 338);
+
+        ctx.font = '400 25px ' + FONT_SANS;
+        ctx.fillStyle = '#A9B3CA';
+        const memoLines = wrapCanvasText(ctx, memo, 984, 2);
+        memoLines.forEach((line, index) => ctx.fillText(line, 108, 392 + index * 36));
+
+        /* Amount */
+        ctx.font = '600 13.5px ' + FONT_SANS;
+        ctx.fillStyle = '#8C98B1';
+        drawTrackedText(ctx, 'AMOUNT DUE', 108, 488, 2.6);
+
+        const pillWidth = 152;
+        const pillHeight = 60;
+        const amountMaxWidth = 1092 - 108 - 28 - pillWidth;
+        const amountSize = fitFontSize(ctx, displayAmount, amountMaxWidth, 94, 46, '700', FONT_DISPLAY);
+        const shownAmount = truncateText(ctx, displayAmount, amountMaxWidth);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(shownAmount, 108, 580);
+        const amountWidth = ctx.measureText(shownAmount).width;
+        const pillX = Math.min(108 + amountWidth + 28, 1092 - pillWidth);
+        const pillY = Math.round(580 - amountSize * 0.36 - pillHeight / 2);
+        drawTokenPill(ctx, pillX, pillY, pillWidth, pillHeight, values.token);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(108, 632, 984, 1.5);
+
+        /* QR tile */
+        const tileSize = 560;
+        const tileX = (W - tileSize) / 2;
+        const tileY = 666;
+        ctx.save();
+        ctx.shadowColor = 'rgba(153, 69, 255, 0.42)';
+        ctx.shadowBlur = 56;
+        ctx.shadowOffsetY = 22;
+        fillRounded(ctx, tileX, tileY, tileSize, tileSize, 42, '#FFFFFF');
+        ctx.restore();
+
+        // Snap the QR to whole pixels per module so every edge stays crisp and
+        // the tile keeps a generous white quiet zone for reliable scanning.
+        const sourceModules = Math.max(1, Math.round(qrSource.width / 16));
+        const modulePx = Math.max(1, Math.floor(488 / sourceModules));
+        const qrSize = sourceModules * modulePx;
+        const qrX = (W - qrSize) / 2;
+        const qrY = tileY + (tileSize - qrSize) / 2;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(qrSource, 0, 0, qrSource.width, qrSource.height, qrX, qrY, qrSize, qrSize);
+        ctx.restore();
+
+        ctx.textAlign = 'center';
+        ctx.font = '600 23px ' + FONT_SANS;
+        ctx.fillStyle = '#E2E8F4';
+        ctx.fillText('Scan with any Solana wallet to pay', W / 2, 1262);
+        ctx.font = '500 18px ' + FONT_MONO;
+        ctx.fillStyle = '#808CA6';
+        ctx.fillText('Paying to ' + shortAddress(values.recipient), W / 2, 1297);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(108, 1338, 984, 1.5);
+
+        /* Detail columns */
+        ctx.font = '600 13px ' + FONT_SANS;
+        ctx.fillStyle = '#8C98B1';
+        drawTrackedText(ctx, 'RECIPIENT WALLET', 108, 1384, 2.2);
+        drawTrackedText(ctx, 'NETWORK & SETTLEMENT', 632, 1384, 2.2);
+
+        fitFontSize(ctx, values.recipient, 492, 18, 13, '500', FONT_MONO);
+        ctx.fillStyle = '#E2E8F4';
+        ctx.fillText(values.recipient, 108, 1417);
+
+        ctx.font = '500 20px ' + FONT_SANS;
+        ctx.fillStyle = '#E2E8F4';
+        ctx.fillText('Solana Mainnet  ·  ' + standard, 632, 1416);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(108, 1452, 984, 1.5);
+
+        /* Footer */
+        ctx.textAlign = 'center';
+        ctx.font = '500 20px ' + FONT_SANS;
+        ctx.fillStyle = '#A7B2C8';
+        ctx.fillText('Funds settle directly to the recipient wallet.', W / 2, 1498);
+        ctx.font = '600 13px ' + FONT_SANS;
+        ctx.fillStyle = '#74809A';
+        drawTrackedText(ctx, 'GENERATED WITH SOLPAY LINK STUDIO  ·  SOLANA PAY', W / 2, 1530, 2.4, 'center');
+
+        return canvas;
+      }
+
+      async function downloadInvoicePng() {
+        const values = readCurrent();
+        if (!values.valid) {
+          showToast('Add a valid wallet address and amount first.', 'error');
+          return;
+        }
+        if (!els.qrCode.querySelector('canvas')) {
+          showToast('QR code isn’t ready yet. Check your connection and try again.', 'error');
+          return;
+        }
+
+        try {
+          if (document.fonts && document.fonts.ready) await document.fonts.ready;
+          const canvas = buildInvoiceCanvas(values);
+          const blob = await new Promise((resolve, reject) => {
+            canvas.toBlob((result) => {
+              if (result) resolve(result);
+              else reject(new Error('PNG encoding failed'));
+            }, 'image/png');
+          });
+
+          const slug = (values.merchant || 'invoice')
+            .normalize('NFKD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 32) || 'invoice';
+          const filename = 'solpay-invoice-' + slug + '-' + values.token.toLowerCase() + '.png';
+
+          const objectUrl = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = objectUrl;
+          link.download = filename;
+          link.style.display = 'none';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+          showToast('QR invoice downloaded as PNG', 'success');
+        } catch (error) {
+          console.error('Invoice export failed:', error);
+          showToast('Could not export the PNG. Please try again.', 'error');
+        }
+      }
+
+      /* ------------------------------------------------------------------
+         Boot
+      ------------------------------------------------------------------ */
+      applyTokenUI();
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
